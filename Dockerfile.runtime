@@ -1,0 +1,16 @@
+# BASE_IMAGE: the build image of the same pipeline (CI passes lfdso:<tag>), so the
+# binaries in build/ run against the libraries they were linked with.
+ARG BASE_IMAGE=192.168.12.10:5000/lfdso:latest
+FROM ${BASE_IMAGE}
+
+COPY build/ /opt/build/
+
+# The RVF external module (built by rvf_module/CMakeLists.txt, assembled by
+# make_bundle.sh) where RVF and the tools look for it, and its tools on PATH:
+# prism_vo_rvf_replay runs a recorded focus / depth / variance sequence through
+# the plugin exactly as RVF does live and writes RVF's geometry log.
+COPY build/rvf-bundle /opt/rvf-modules/prism-vo
+RUN ln -s /opt/build/rvf/prism_vo_rvf_replay /usr/local/bin/prism_vo_rvf_replay && \
+    ln -s /opt/build/rvf/prism_vo_lf_pipeline /usr/local/bin/prism_vo_lf_pipeline
+
+RUN chmod -R 777 /opt/build

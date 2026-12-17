@@ -1,0 +1,191 @@
+# RVF external-module bundle manifest for PRISM-VO (light-field direct sparse
+# odometry). RVF parses this WITHOUT dlopening the library; see the RVF docs
+# docs/external-modules.md (multi-input + geometry extensions).
+#
+# Run it on lf-depth's outputs: select lf-depth's `focus` stream as the input
+# channel; `depth` and `variance` auto-bind to its sibling streams.
+id: prism_vo
+name: PRISM-VO (light-field VO)
+version: "2.15.0-rvf1"
+library: librvf_module.so
+# Outputs record as <camera>_vo_<output>/; trajectory + map as <camera>_vo_geometry/.
+stream_prefix: vo
+# Visual odometry is sequential state — and PRISM-VO keeps it in process globals.
+max_workers: 1
+
+inputs:
+  - name: depth
+    label: Depth (lf-depth, inverse virtual depth)
+    match: depth
+    required: false          # required by every depth_mode except pinhole
+  - name: variance
+    label: Depth variance (lf-depth)
+    match: variance
+    required: false
+
+# Camera calibration: supplied by RVF, never chosen here. At Start RVF exports
+# the source camera's CameraModel.xml from its calibration store (chosen in
+# RVF's Camera Calibration window, by serial) with PixelSize set to the pixel
+# of the model's own ImageSize raster, and passes the path in this key. PRISM-VO's
+# camera.txt for the working raster is generated from it (distortion zero, as
+# in the PRISM-VO datasets).
+calibration:
+  - key: camera_model_xml
+    artifact: camera_model
+    format: camera_model_raster_pixel
+    label: Camera model
+
+config:
+  # PRISM-VO runs on lf-depth's (cropped) frame averaged over k x k blocks — the
+  # datasets used 2 (1024x1024 -> 512x512). The working size is then trimmed
+  # (right / bottom) to fit DSO's image pyramid (pyramid_* below).
+  - key: downscale
+    type: int
+    label: Downscale factor
+    default: 2
+    min: 1
+    max: 8
+
+  # Optional crop of lf-depth's frames before the downscale, "x,y,w,h" in
+  # frame pixels (the datasets' "_Cropped" step).
+  - key: input_crop
+    type: string
+    label: Input crop x,y,w,h (empty = none)
+    default: ""
+
+  # Working size for DSO's image pyramid (cropimagesforpyramid): a multiple of
+  # 2^L, L in [min, max] levels, whose coarsest level has a side below
+  # pyramid_min_size (0: the smaller image side); of those, the one that crops
+  # the fewest pixels.
+  - key: pyramid_min_levels
+    type: int
+    label: Pyramid levels (min)
+    default: 3
+    min: 1
+    max: 5
+
+  - key: pyramid_max_levels
+    type: int
+    label: Pyramid levels (max)
+    default: 5
+    min: 1
+    max: 5
+
+  - key: pyramid_min_size
+    type: int
+    label: Coarsest pyramid side below
+    default: 100
+    min: 0
+    max: 1000
+
+  # PRISM_VO_dataset `modedepth=`.
+  - key: depth_mode
+    type: enum
+    label: Depth mode
+    choices: [pinhole, depth_init, plenoptic, plenoptic_depth_residual,
+              plenoptic_variance, plenoptic_variance_autobalance]
+    default: plenoptic_variance
+
+  # PRISM_VO_dataset `mode=` (calibrated needs the gamma file).
+  - key: photometric_mode
+    type: enum
+    label: Photometric mode
+    choices: [calibrated, uncalibrated, perfect]
+    default: uncalibrated
+
+  - key: gamma
+    type: string
+    label: Photometric response (pcalib.txt, optional)
+    default: ""
+
+  - key: vignette
+    type: string
+    label: Vignette image (optional)
+    default: ""
+
+  - key: point_density
+    type: int
+    label: Active points
+    default: 2000
+    min: 200
+    max: 8000
+
+  - key: immature_density
+    type: int
+    label: Candidate points per frame
+    default: 1500
+    min: 200
+    max: 8000
+
+  - key: min_frames
+    type: int
+    label: Min keyframes in window
+    default: 5
+    min: 2
+    max: 10
+
+  - key: max_frames
+    type: int
+    label: Max keyframes in window
+    default: 7
+    min: 3
+    max: 12
+
+  - key: max_opt_iterations
+    type: int
+    label: Max LM iterations per keyframe
+    default: 6
+    min: 1
+    max: 20
+
+  # false (default): tracking and mapping run sequentially per frame — exact,
+  # deterministic, slower than real time; a live source then drops frames.
+  # true: DSO's mapping thread runs in parallel (real-time mode).
+  - key: realtime
+    type: bool
+    label: Real-time (parallel mapping)
+    default: false
+
+  - key: multithreading
+    type: bool
+    label: Multi-threaded reductions
+    default: true
+
+  - key: reset_on_lost
+    type: bool
+    label: Re-initialise when tracking is lost
+    default: true
+
+  # Map export filter (Pangolin's: relVarTH / absVarTH / minRelativeBS).
+  # map_rel_var_th < 0 = Pangolin's default for the mode (1 with depth maps,
+  # 0.001 without).
+  - key: map_rel_var_th
+    type: float
+    label: Map filter, relative variance
+    default: -1.0
+    min: -1.0
+    max: 10.0
+
+  - key: map_abs_var_th
+    type: float
+    label: Map filter, absolute variance
+    default: 0.001
+    min: 0.0
+    max: 1.0
+
+  - key: map_min_rel_baseline
+    type: float
+    label: Map filter, min relative baseline
+    default: 0.1
+    min: 0.0
+    max: 1.0
+
+  - key: map_immature_points
+    type: bool
+    label: Map includes immature points
+    default: false
+
+  - key: verbose
+    type: bool
+    label: PRISM-VO console output
+    default: false

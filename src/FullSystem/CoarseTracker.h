@@ -1,0 +1,187 @@
+/**
+* @brief Declaration of the class CoarseTracker.
+ *
+ * @project PRISM-VO
+ * @authors Aymeric Fleith, Julian Zirbel, Daniel Cremers, Niclas Zeller
+ * @date 2026
+ * @file CoarseTracker.h
+ * @license GNU General Public License Version 3 (GPLv3)
+ *
+ * @copyright 2026 Technical University of Munich / Karlsruhe University of Applied Sciences
+ */
+
+#pragma once
+
+#include "util/NumType.h"
+#include "vector"
+#include <math.h>
+#include "util/settings.h"
+#include "OptimizationBackend/MatrixAccumulators.h"
+#include "IOWrapper/Output3DWrapper.h"
+
+namespace prism_vo
+{
+struct CalibHessian;
+struct FrameHessian;
+struct PointFrameResidual;
+
+class CoarseTracker {
+public:
+	EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
+
+	CoarseTracker(int w, int h);
+	~CoarseTracker();
+
+	bool trackNewestCoarse(
+			FrameHessian* newFrameHessian,
+			SE3 &lastToNew_out, AffLight &aff_g2l_out,
+			int coarsestLvl, Vec5 minResForAbort,
+			IOWrap::Output3DWrapper* wrap=0);
+
+	void setCoarseTrackingRef(
+			std::vector<FrameHessian*> frameHessians);
+
+	void makeK(
+			CalibHessian* HCalib);
+
+	bool debugPrint, debugPlot;
+
+	Mat33f K[PYR_LEVELS];
+	Mat33f Ki[PYR_LEVELS];
+	float fx[PYR_LEVELS];
+	float fy[PYR_LEVELS];
+	float fxi[PYR_LEVELS];
+	float fyi[PYR_LEVELS];
+	float cx[PYR_LEVELS];
+	float cy[PYR_LEVELS];
+	float cxi[PYR_LEVELS];
+	float cyi[PYR_LEVELS];
+	int w[PYR_LEVELS];
+	int h[PYR_LEVELS];
+
+	// Plenoptic parameters
+	float f[PYR_LEVELS];
+	float bL0[PYR_LEVELS];
+	float B[PYR_LEVELS];
+	float s[PYR_LEVELS];
+	float sx[PYR_LEVELS];
+	float sy[PYR_LEVELS];
+
+	float fi[PYR_LEVELS];
+	float bL0i[PYR_LEVELS];
+	float Bi[PYR_LEVELS];
+	float si[PYR_LEVELS];
+	float sxi[PYR_LEVELS];
+	float syi[PYR_LEVELS];
+
+	void debugPlotIDepthMap(float* minID, float* maxID, std::vector<IOWrap::Output3DWrapper*> &wraps);
+	void debugPlotIDepthMapFloat(std::vector<IOWrap::Output3DWrapper*> &wraps);
+
+	FrameHessian* lastRef;
+	AffLight lastRef_aff_g2l;
+	FrameHessian* newFrame;
+	int refFrameID;
+
+	// Act as pure output
+	Vec5 lastResiduals;
+	Vec3 lastFlowIndicators;
+	double firstCoarseRMSE;
+private:
+	CalibHessian* Hcalib;
+
+	void makeCoarseDepthL0(std::vector<FrameHessian*> frameHessians);
+	float* idepth[PYR_LEVELS];
+	float* weightSums[PYR_LEVELS];
+	float* weightSums_bak[PYR_LEVELS];
+
+	Vec6 calcResAndGS(int lvl, Mat88 &H_out, Vec8 &b_out, const SE3 &refToNew, AffLight aff_g2l, float cutoffTH);
+	Vec6 calcRes(int lvl, const SE3 &refToNew, AffLight aff_g2l, float cutoffTH);
+	void calcGSSSE(int lvl, Mat88 &H_out, Vec8 &b_out, AffLight aff_g2l);
+	void calcGS(int lvl, Mat88 &H_out, Vec8 &b_out, const SE3 &refToNew, AffLight aff_g2l);
+
+	// pc buffers for valid pixels with depth
+	float* pc_u[PYR_LEVELS];
+	float* pc_v[PYR_LEVELS];
+	float* pc_idepth[PYR_LEVELS];
+	float* pc_color[PYR_LEVELS];
+	int pc_n[PYR_LEVELS];
+
+	// Warped buffers
+	float* buf_warped_idepth;
+	float* buf_warped_u;
+	float* buf_warped_v;
+	float* buf_warped_dx;
+	float* buf_warped_dy;
+	float* buf_warped_residual;
+	float* buf_warped_weight;
+	float* buf_warped_refColor;
+	int buf_warped_n;
+
+	std::vector<float*> ptrToDelete;
+
+	Accumulator9 acc;
+};
+
+
+// The distance map associates each pixel with the distance to the nearest point in the image
+class CoarseDistanceMap
+{
+public:
+	EIGEN_MAKE_ALIGNED_OPERATOR_NEW;
+
+	CoarseDistanceMap(int w, int h);
+	~CoarseDistanceMap();
+
+	void makeDistanceMap(
+			std::vector<FrameHessian*> frameHessians,
+			FrameHessian* frame);
+
+	void makeInlierVotes(
+			std::vector<FrameHessian*> frameHessians);
+
+	void makeK( CalibHessian* HCalib);
+
+	float* fwdWarpedIDDistFinal;
+
+	Mat33f K[PYR_LEVELS];
+	Mat33f Ki[PYR_LEVELS];
+	float fx[PYR_LEVELS];
+	float fy[PYR_LEVELS];
+	float fxi[PYR_LEVELS];
+	float fyi[PYR_LEVELS];
+	float cx[PYR_LEVELS];
+	float cy[PYR_LEVELS];
+	float cxi[PYR_LEVELS];
+	float cyi[PYR_LEVELS];
+	int w[PYR_LEVELS];
+	int h[PYR_LEVELS];
+
+	// Plenoptic parameters
+	float f[PYR_LEVELS];
+	float bL0[PYR_LEVELS];
+	float B[PYR_LEVELS];
+	float s[PYR_LEVELS];
+	float sx[PYR_LEVELS];
+	float sy[PYR_LEVELS];
+
+	float fi[PYR_LEVELS];
+	float bL0i[PYR_LEVELS];
+	float Bi[PYR_LEVELS];
+	float si[PYR_LEVELS];
+	float sxi[PYR_LEVELS];
+	float syi[PYR_LEVELS];
+
+	void addIntoDistFinal(int u, int v);
+
+private:
+	CalibHessian* Hcalib;
+
+	PointFrameResidual** coarseProjectionGrid;
+	int* coarseProjectionGridNum;
+	Eigen::Vector2i* bfsList1;
+	Eigen::Vector2i* bfsList2;
+
+	void growDistBFS(int bfsNum);
+};
+
+}
